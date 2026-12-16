@@ -22,6 +22,7 @@ source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
     { name = "pydantic-core" },
+    { name = "pyodbc", marker = "sys_platform == 'win32'" },
     { name = "pyyaml" },
 ]
 
@@ -36,6 +37,7 @@ dev = [
 requires-dist = [
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "pydantic-core", specifier = ">=2.50.2" },
+    { name = "pyodbc", marker = "sys_platform == 'win32'", specifier = ">=5.1" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 
@@ -447,6 +449,32 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/49/2e/ced460408999b33da6b31b0021b0f37d329e202d4169aeb164493778f25b/pygments-2.21.0.tar.gz", hash = "sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c", size = 5005329, upload-time = "2026-08-17T08:02:48.824Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl", hash = "sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9", size = 1250147, upload-time = "2026-08-17T08:02:44.912Z" },
+]
+
+[[package]]
+name = "pyodbc"
+version = "5.5.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fb/59/f5ccca0627e6a17de95ed7689276efa172864314ead446f1d0290bf8ef03/pyodbc-5.5.0.tar.gz", hash = "sha256:7a78873cac66b2857bf490a24a3e3aada24f839534e97c67e177f691e7d701ac", size = 158895, upload-time = "2026-11-08T01:17:15.478Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/82/c9/0a0c888e157a4ca3ae7aea11a22682c34ba8b6105da6c8f38f0dc9263352/pyodbc-5.5.0-cp312-cp312-win32.whl", hash = "sha256:88bd0b5f65c8dab24fc63be3dc3a274c8ca4091eaab9de8a8210ea6d27f57f90", size = 265638, upload-time = "2026-11-08T01:16:16.471Z" },
+    { url = "https://files.pythonhosted.org/packages/00/f1/f4c9fc1b5ce362630596a64fe2bdb4e7c8ee712baf883ebe98d60876caac/pyodbc-5.5.0-cp312-cp312-win_amd64.whl", hash = "sha256:42093f86f5132eca861a21b01b3871c766973b569aeb5716b4ba4a48409228fa", size = 271546, upload-time = "2026-11-08T01:16:17.806Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/4e/58cd5ca7d4b4217fd2ab8c0004d20ae94b2d3051032ac97c5e834510d899/pyodbc-5.5.0-cp312-cp312-win_arm64.whl", hash = "sha256:611e423dedd674b50b45dbb645d386dd75164873ba32bcbdc66d97189ca226ca", size = 438197, upload-time = "2026-11-08T01:16:18.87Z" },
+    { url = "https://files.pythonhosted.org/packages/c7/b4/62db987f7e9e6e2fc073f7a11f5ac5a1824d8a12c320eec31bcf781ab739/pyodbc-5.5.0-cp313-cp313-win32.whl", hash = "sha256:45db47ec4ec95988dbfc848c816bf601d1da8c917e612b8cc256daf4120089c2", size = 265655, upload-time = "2026-11-08T01:16:28.269Z" },
+    { url = "https://files.pythonhosted.org/packages/db/9c/5de0b5fa1bd762439034b97e886d5bde35ca54364e68f5f11418576035e9/pyodbc-5.5.0-cp313-cp313-win_amd64.whl", hash = "sha256:fd3fbf8c41aecbede38888403f24706b63dc1853bddca80fd0f11e4c608bc9ee", size = 271529, upload-time = "2026-11-08T01:16:29.453Z" },
+    { url = "https://files.pythonhosted.org/packages/80/1c/bea389f65b0774e9514f57e5bbc762903e51f71ab988063723bd1bff4645/pyodbc-5.5.0-cp313-cp313-win_arm64.whl", hash = "sha256:1faaaaed09ffcaf37277a34487583a4a0def6de7b337c4a01dc42d46dcd86cb4", size = 438180, upload-time = "2026-11-08T01:16:30.501Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/8b/1532510f9c246da5204db46afdf7c8cc26c00dfa3fa8e06ccd2b7df11939/pyodbc-5.5.0-cp314-cp314-win32.whl", hash = "sha256:e19349e49db693c4ad4e506ddcf7e84b04b11a2df02225be97c20f80f7556e9d", size = 273403, upload-time = "2026-11-08T01:16:49.844Z" },
+    { url = "https://files.pythonhosted.org/packages/91/25/7e10c9bc4bdc4f45b8b39831e7bbcea81caaaef12745f590c38b3966117d/pyodbc-5.5.0-cp314-cp314-win_amd64.whl", hash = "sha256:cea9085022ba27e12f8f45a4449353f1f3a6f888a99397d22f2497b701060a4d", size = 280603, upload-time = "2026-11-08T01:16:50.917Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/18/691473e962d5ab179417b5da433f3f3531c7111e05b62679fc29490c999e/pyodbc-5.5.0-cp314-cp314-win_arm64.whl", hash = "sha256:ffff3ac80927178be710ccbc877535e0618a6157e38058030d596b43a69a17bd", size = 451891, upload-time = "2026-11-08T01:16:52.244Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/d0/5d31dc52ac108f229a840d3ff55578f5e215b9bc21662e2c430055394d7c/pyodbc-5.5.0-cp314-cp314t-win32.whl", hash = "sha256:3132aa5b38c29d1c46823efd8337427424b0dd80e67be8c25e77335264a5fe9e", size = 277594, upload-time = "2026-11-08T01:16:46.459Z" },
+    { url = "https://files.pythonhosted.org/packages/59/8a/5c7eb97bef5a7e4d7db48dd971c5385c9262399c13b086ef59c4dbd1b6d8/pyodbc-5.5.0-cp314-cp314t-win_amd64.whl", hash = "sha256:5b91669bf1ddbe6008e0cd2ebf329a8c72b4a5462ac6c431803bb4061128fc09", size = 288238, upload-time = "2026-11-08T01:16:47.523Z" },
+    { url = "https://files.pythonhosted.org/packages/20/ff/c6be47cc0dc4d6facc9e26a7eb86710d77aa340883a5b7d2009651c12364/pyodbc-5.5.0-cp314-cp314t-win_arm64.whl", hash = "sha256:27bef87dac766d053644577d2017883927a2f40214633522745cceaa052456f5", size = 455113, upload-time = "2026-11-08T01:16:48.834Z" },
+    { url = "https://files.pythonhosted.org/packages/32/2a/1899b4a7063cf30a72c69ca84c83bd9dd02e8974cf7784bb03166c444185/pyodbc-5.5.0-cp315-cp315-win32.whl", hash = "sha256:2fa3c51f0d87c3dc64609a0515109753f74ff9dbab3510307f210e1666e93933", size = 273402, upload-time = "2026-11-08T01:17:11.773Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/14/a3ebdff0cfb21b1872e732e121528e42948da94bd79989afe8817a92895d/pyodbc-5.5.0-cp315-cp315-win_amd64.whl", hash = "sha256:7bf76bbc624d3cdfd71396fa0d00819c319871476a058892f761345fa13ece3b", size = 280637, upload-time = "2026-11-08T01:17:12.829Z" },
+    { url = "https://files.pythonhosted.org/packages/25/0d/c113219ecc69c2e62dd741bbaf87b2d0dbcdede31eb6c0d7404b266d61c9/pyodbc-5.5.0-cp315-cp315-win_arm64.whl", hash = "sha256:1af372a3c3a42ac9895c81d5ca926e7301f8bc569673093d563df88ab990d50a", size = 451905, upload-time = "2026-11-08T01:17:14.114Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/00/144efef5c1caf79c6d9e9f3c4efeddf0086af6c32f08ceba46c9e715df9e/pyodbc-5.5.0-cp315-cp315t-win32.whl", hash = "sha256:93e14894aa7822e33b702e138778a639ef12714bd3edc1ab0514127ba546e017", size = 277413, upload-time = "2026-11-08T01:17:08.421Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/c4/ab2a88ef3b348e45a7ac9bbda6f1f493132fe270e02d1c87fb2fb4f884f4/pyodbc-5.5.0-cp315-cp315t-win_amd64.whl", hash = "sha256:42ea64fac15090c18d66eb919686f8471495981850ff68163d993db58752aad6", size = 287760, upload-time = "2026-11-08T01:17:09.467Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/35/58632f567ee861059250171ada818ef51c02be393a92f01dc3d369b65903/pyodbc-5.5.0-cp315-cp315t-win_arm64.whl", hash = "sha256:db15b627301fcde73c25cd0eae3eafd2b4b199a5336c53e60f000fd25926aceb", size = 455041, upload-time = "2026-11-08T01:17:10.651Z" },
 ]
 
 [[package]]
