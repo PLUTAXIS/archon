@@ -6,6 +6,7 @@ from zipfile import BadZipFile
 
 import blake3
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 from starlette.middleware.cors import CORSMiddleware
 
@@ -86,14 +87,24 @@ async def audit_workbook(file: UploadFile = File(...)):
     finally:
         tmp_path.unlink(missing_ok=True)
 
+    def _bounds(dimensions: str | None) -> tuple[int, int]:
+        if not dimensions:
+            return 0, 0
+        try:
+            _, _, max_col, max_row = range_boundaries(dimensions)
+            return max_row or 0, max_col or 0
+        except ValueError:
+            return 0, 0
+
     sheets = [
         {
             "name": s.name,
             "dimensions": s.dimensions,
-            "max_row": None,
-            "max_column": None,
+            "max_row": max_row,
+            "max_column": max_col,
         }
         for s in raw.sheets
+        for max_row, max_col in [_bounds(s.dimensions)]
     ]
 
     rows = []
