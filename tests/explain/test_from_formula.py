@@ -69,6 +69,7 @@ def test_quoted_and_escaped_sheet_names_preserved() -> None:
 
 def test_deeply_nested_formula_raises_value_error() -> None:
     import pytest
+
     from archon.explain.from_formula import explain_tree
 
     deep = "=" + "(" * 1500 + "A1" + ")" * 1500
