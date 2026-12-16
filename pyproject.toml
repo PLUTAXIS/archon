@@ -18,6 +18,10 @@ dependencies = [
     "hypothesis>=6.170.17",
     "openpyxl>=3.1.5",
     "networkx>=3.7",
+    "oletools>=0.60.2",
+    "msoffcrypto-tool>=6.1.2",
+    "watchdog>=7.1.1",
+    "pyodbc>=5.2.0 ; sys_platform == 'win32'",
 ]
 
 [build-system]

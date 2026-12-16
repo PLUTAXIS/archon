@@ -1,0 +1,2 @@
+# General fallbacks — disabled until single_ref/arithmetic/phrase_call shapes are implemented in matcher.py
+patterns: []
