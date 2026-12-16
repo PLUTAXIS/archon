@@ -55,3 +55,22 @@ def test_whole_columns_are_represented_and_read_aloud():
     # a lookup into whole columns is recognised (table size check knows A:B is 2 wide)
     record = match_formula("n", "D2", explain_tree("=VLOOKUP(A2,Inputs!$A:$B,2,0)"))
     assert record.evidence.pattern_id == "vlookup_exact"
+
+
+def test_quoted_and_escaped_sheet_names_preserved() -> None:
+    from archon.explain.formula_ast import Range, Ref
+    from archon.explain.from_formula import explain_tree
+
+    assert explain_tree("='Sales Data'!A1") == Ref("'Sales Data'!A1")
+    assert explain_tree("='O''Brien'!B2") == Ref("'O''Brien'!B2")
+    assert explain_tree("='Sales Data'!A:B") == Range("'Sales Data'!A", "B")
+    assert explain_tree("='O''Brien'!A:A") == Range("'O''Brien'!A", "A")
+
+
+def test_deeply_nested_formula_raises_value_error() -> None:
+    import pytest
+    from archon.explain.from_formula import explain_tree
+
+    deep = "=" + "(" * 1500 + "A1" + ")" * 1500
+    with pytest.raises(ValueError, match="recursion"):
+        explain_tree(deep)

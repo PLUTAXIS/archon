@@ -70,3 +70,16 @@ def test_whole_columns_are_named_by_their_header():
     assert LB.relabel("Sum of D:D and B:C.", "S", prefer_row=False) == (
         "Sum of Amount (D:D) and Price / Qty table (B:C)."
     )
+
+
+def test_home_sheet_doubled_apostrophe_not_unescaped() -> None:
+    from archon.explain.labels import Labels
+
+    labels = Labels([
+        ("O'Brien", "A1", "Wrong"),
+        ("O'Brien", "A2", "10"),
+        ("O''Brien", "A1", "Right"),
+        ("O''Brien", "A2", "20"),
+    ])
+    assert labels.relabel("Takes A2", "O''Brien", prefer_row=False) == "Takes Right (A2)"
+    assert labels.relabel("Takes 'O''Brien'!A2", "O''Brien", prefer_row=False) == "Takes Wrong ('O''Brien'!A2)"

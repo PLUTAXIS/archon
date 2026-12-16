@@ -19,6 +19,7 @@ from archon.formula.parser import parse
 _SUPPORTED_OPS = frozenset({"+", "-", "*", "/", "&", "<", "<=", ">", ">=", "=", "<>"})
 _CELL = re.compile(r"^[A-Z]{1,3}\d+$")
 _COLUMN = re.compile(r"^[A-Z]{1,3}$")
+_SIMPLE_SHEET = re.compile(r"^[A-Za-z_][\w.]*$")
 
 
 def _number(value: float) -> str:
@@ -26,12 +27,22 @@ def _number(value: float) -> str:
     return str(int(value)) if float(value).is_integer() else repr(float(value))
 
 
+def _sheet_prefix(sheet: str | None) -> str:
+    """Render an optional sheet prefix, quoting and escaping apostrophes when needed."""
+    if not sheet:
+        return ""
+    if _SIMPLE_SHEET.fullmatch(sheet):
+        return f"{sheet}!"
+    escaped = sheet.replace("'", "''")
+    return f"'{escaped}'!"
+
+
 def _address(ref: fa.Ref) -> str:
     """A1 text of a single-cell ref, sheet-qualified when the formula names a sheet."""
     cell = ref.r1c1.replace("$", "").upper()
     if not _CELL.match(cell):
         raise ValueError(f"not a single-cell reference: {ref.r1c1!r}")
-    return f"{ref.sheet}!{cell}" if ref.sheet else cell
+    return f"{_sheet_prefix(ref.sheet)}{cell}"
 
 
 def _convert(node: fa.Node) -> ex.Node:
@@ -56,10 +67,9 @@ def _convert(node: fa.Node) -> ex.Node:
         if node.op == ":" and isinstance(node.left, fa.Ref) and isinstance(node.right, fa.Ref):
             left, right = (r.r1c1.replace("$", "").upper() for r in (node.left, node.right))
             if _COLUMN.match(left) and _COLUMN.match(right):  # whole columns: C:C, Inputs!A:B
-                prefix = f"{node.left.sheet}!" if node.left.sheet else ""
-                return ex.Range(prefix + left, right)
+                return ex.Range(f"{_sheet_prefix(node.left.sheet)}{left}", right)
             start, end = _address(node.left), _address(node.right)
-            return ex.Range(start, end.split("!")[-1])
+            return ex.Range(start, end.rsplit("!", 1)[-1])
         if node.op not in _SUPPORTED_OPS:
             raise ValueError(f"unsupported operator: {node.op!r}")
         return ex.BinOp(node.op, _convert(node.left), _convert(node.right))
@@ -75,5 +85,10 @@ def explain_tree(formula: str) -> ex.Node:
     """
     try:
         return ex.parse_mock_formula(formula)
+    except RecursionError as exc:
+        raise ValueError("formula nesting exceeds recursion limit") from exc
     except ValueError:
-        return _convert(parse(formula))
+        try:
+            return _convert(parse(formula))
+        except RecursionError as exc:
+            raise ValueError("formula nesting exceeds recursion limit") from exc
