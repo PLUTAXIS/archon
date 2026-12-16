@@ -45,6 +45,13 @@ def score_workbook(counts: Mapping[str, int]) -> dict[str, Any]:
             f"signal mismatch: missing {sorted(expected - set(counts))}, "
             f"unknown {sorted(set(counts) - expected)}"
         )
+    invalid = sorted(
+        name
+        for name, value in counts.items()
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0
+    )
+    if invalid:
+        raise ValueError(f"signal counts must be non-negative integers: {invalid}")
     data = load_scorecard()
     axes = []
     weighted = 0.0

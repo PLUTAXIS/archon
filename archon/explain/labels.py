@@ -124,7 +124,13 @@ class Labels:
         """Name every cell reference in text: 'A2' -> 'Price (A2)'."""
 
         def name(m: re.Match[str]) -> str:
-            sheet = (m["sheet"] or home_sheet).strip("'").replace("''", "'")
+            raw_sheet = m["sheet"]
+            if raw_sheet is None:
+                sheet = home_sheet
+            elif raw_sheet.startswith("'") and raw_sheet.endswith("'"):
+                sheet = raw_sheet[1:-1].replace("''", "'")
+            else:
+                sheet = raw_sheet
             if m["c1"]:  # whole columns (C:C): named by the column's header
                 label = self.whole_columns(sheet, m["c1"], m["c2"])
                 return f"{label} ({m[0]})" if label else m[0]
