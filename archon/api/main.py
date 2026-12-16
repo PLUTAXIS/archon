@@ -54,10 +54,11 @@ def health():
 async def audit_workbook(file: UploadFile = File(...)):
     filename = file.filename or "workbook.xlsx"
 
-    if not filename.lower().endswith(".xlsx"):
+    suffix = Path(filename).suffix.lower()
+    if suffix not in (".xlsx", ".xlsm"):
         raise HTTPException(
             status_code=400,
-            detail="Only .xlsx files are supported by this MVP.",
+            detail="Only .xlsx and .xlsm files are supported by this API.",
         )
 
     content = await file.read(MAX_UPLOAD_BYTES + 1)
@@ -73,7 +74,7 @@ async def audit_workbook(file: UploadFile = File(...)):
 
     workbook_id = UUID(bytes=blake3.blake3(content).digest(length=16))
 
-    with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
         tmp.write(content)
         tmp_path = Path(tmp.name)
 
@@ -186,8 +187,19 @@ async def audit_workbook(file: UploadFile = File(...)):
         "scan_complete": scan_complete,
         "analysis": analysis,
         "risk_scorecard": risk_scorecard,
+        "vba_module_count": len(vba_modules),
+        "vba_modules": [
+            {
+                "name": m.name,
+                "type": m.type,
+                "line_count": m.line_count,
+                "sha256": m.sha256,
+            }
+            for m in vba_modules
+        ],
+        "extract_exceptions": [e.model_dump() for e in raw.exceptions],
         "limitations": [
-            "VBA macros and Access files are not analysed yet (.xlsx formulas only).",
+            "Access databases (.accdb) are not analysed via /audit yet (.xlsx and .xlsm supported).",
             "Workbooks exceeding the scan limit are analysed on a partial extraction.",
         ],
     }
