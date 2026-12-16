@@ -146,7 +146,7 @@ def _sheet_metadata(path: Path) -> dict[str, dict]:
                         pane = tree.find(".//ms:pane", ns)
                         if pane is not None:
                             state = pane.get("state", "")
-                            if state == "frozen":
+                            if state in ("frozen", "frozenSplit"):
                                 frozen = pane.get("topLeftCell")
                 except PART_ERRORS as exc:
                     log.warning("skipped unreadable one sheet's layout: %s", exc)
@@ -269,9 +269,13 @@ def extract(path: Path) -> RawExtract:
     )
 
     # Second pass — cached values (data_only=True)
-    wb_cached = openpyxl.load_workbook(
-        path, read_only=True, data_only=True
-    )
+    try:
+        wb_cached = openpyxl.load_workbook(
+            path, read_only=True, data_only=True
+        )
+    except Exception:
+        wb_formulas.close()
+        raise
 
     sheets = []
     cells = []
@@ -320,6 +324,15 @@ def extract(path: Path) -> RawExtract:
                             is_array = True
                         elif isinstance(cell.value, str) and cell.value.startswith("="):
                             formula = cell.value
+                        elif type(cell.value).__name__ == "DataTableFormula":
+                            # Excel What-If data table formulas have no retrievable
+                            # formula text; record as a plain value cell instead of
+                            # fabricating invalid formula text.
+                            log.warning(
+                                "unsupported DataTableFormula at %s!%s — recorded as value only",
+                                ws.title, cell.coordinate,
+                            )
+                            formula = None
                         else:
                             formula = str(cell.value)
                         # Get cached value from second pass
