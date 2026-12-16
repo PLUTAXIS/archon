@@ -199,6 +199,10 @@ def extract_access_db(file_path, run_id):
             raise RuntimeError(f"mdbtools extraction failed in Linux environment: {e!s}")
             
     else:
+        # Requires the Microsoft Access Database Engine Redistributable installed
+        # on the Windows machine (provides the ODBC driver below). Not bundled
+        # with pyodbc — download separately from Microsoft if "Driver not found"
+        # errors occur: https://www.microsoft.com/en-us/download/details.aspx?id=54920
         import pyodbc
         conn_str = r'DRIVER={Microsoft Access Driver (*.mdb, *.accdb)};DBQ=' + file_path + ';'
         try:
