@@ -1,13 +1,15 @@
+import tempfile
 from io import BytesIO
+from pathlib import Path
 from uuid import UUID
 from zipfile import BadZipFile
 
 import blake3
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 from starlette.middleware.cors import CORSMiddleware
 
+from archon.ingest.xlsx import extract
 from archon.pipeline import run_audit
 
 app = FastAPI(
@@ -67,70 +69,53 @@ async def audit_workbook(file: UploadFile = File(...)):
     if not content:
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
+    workbook_id = UUID(bytes=blake3.blake3(content).digest(length=16))
+
+    with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
+        tmp.write(content)
+        tmp_path = Path(tmp.name)
+
     try:
-        workbook = load_workbook(
-            BytesIO(content),
-            read_only=True,
-            data_only=False,
-        )
+        raw = extract(tmp_path)
     except (InvalidFileException, BadZipFile, OSError, ValueError) as exc:
         raise HTTPException(
             status_code=400,
             detail="Could not read this Excel workbook.",
         ) from exc
-
-    sheets = []
-    formula_samples = []
-    rows = []
-    formula_count = 0
-    cells_scanned = 0
-    scan_complete = True
-
-    try:
-        for worksheet in workbook.worksheets:
-            sheets.append({
-                "name": worksheet.title,
-                "dimensions": worksheet.calculate_dimension(),
-                "max_row": worksheet.max_row,
-                "max_column": worksheet.max_column,
-            })
-
-            for row in worksheet.iter_rows():
-                for cell in row:
-                    if cells_scanned >= MAX_SCANNED_CELLS:
-                        scan_complete = False
-                        break
-
-                    cells_scanned += 1
-
-                    if cell.value is None:
-                        continue
-
-                    if cell.data_type == "f":
-                        formula_count += 1
-                        # array formulas arrive as objects carrying the text
-                        rows.append((worksheet.title, cell.coordinate, str(getattr(cell.value, "text", cell.value))))
-                    else:
-                        text = str(cell.value)
-                        # a text value that merely looks like a formula must not be analysed as one
-                        rows.append((worksheet.title, cell.coordinate, "'" + text if text.startswith("=") else text))
-
-                        if len(formula_samples) < MAX_FORMULA_SAMPLES:
-                            formula_samples.append({
-                                "sheet": worksheet.title,
-                                "cell": cell.coordinate,
-                                "formula": str(cell.value),
-                            })
-
-                if not scan_complete:
-                    break
-
-            if not scan_complete:
-                break
     finally:
-        workbook.close()
+        tmp_path.unlink(missing_ok=True)
 
-    workbook_id = UUID(bytes=blake3.blake3(content).digest(length=16))
+    sheets = [
+        {
+            "name": s.name,
+            "dimensions": s.dimensions,
+            "max_row": None,
+            "max_column": None,
+        }
+        for s in raw.sheets
+    ]
+
+    rows = []
+    formula_samples = []
+    formula_count = 0
+
+    for cell in raw.cells[:MAX_SCANNED_CELLS]:
+        if cell.formula:
+            formula_count += 1
+            rows.append((cell.sheet, cell.address, cell.formula))
+            if len(formula_samples) < MAX_FORMULA_SAMPLES:
+                formula_samples.append({
+                    "sheet": cell.sheet,
+                    "cell": cell.address,
+                    "formula": cell.formula,
+                })
+        elif cell.cached_value is not None:
+            text = str(cell.cached_value)
+            rows.append((cell.sheet, cell.address, "'" + text if text.startswith("=") else text))
+
+    scan_complete = len(raw.cells) <= MAX_SCANNED_CELLS
+    cells_scanned = min(len(raw.cells), MAX_SCANNED_CELLS)
+
     analysis = run_audit(rows, workbook_id)
 
     return {
