@@ -22,6 +22,8 @@ from archon.explain.formula_ast import (
     Num,
     Range,
     Ref,
+    Str,
+    parse_mock_formula,
     prior_row_address,
     to_formula_text,
 )
@@ -150,6 +152,8 @@ def _arg_text(node: Node, kind: str) -> str | None:
 
 
 _RANGE = re.compile(r"^([A-Z]+)(\d+):([A-Z]+)(\d+)$")
+_WHOLE_COLUMNS = re.compile(r"^([A-Z]+):([A-Z]+)$")
+_SHEET_ROWS = 1_048_576  # a whole column spans every row of the sheet
 
 
 def _col_number(letters: str) -> int:
@@ -161,7 +165,11 @@ def _col_number(letters: str) -> int:
 
 
 def _range_dims(text: str) -> tuple[int, int] | None:
-    """(rows, columns) of a range such as F1:H20, or None if unreadable."""
+    """(rows, columns) of F1:H20, Inputs!F1:H20 or whole columns F:H; None if unreadable."""
+    text = text.rsplit("!", 1)[-1]
+    whole = _WHOLE_COLUMNS.match(text)
+    if whole:
+        return _SHEET_ROWS, abs(_col_number(whole[2]) - _col_number(whole[1])) + 1
     found = _RANGE.match(text)
     if found is None:
         return None
@@ -208,6 +216,16 @@ def _match_arg(node: Node, want: Spec) -> Captured | None:
     text = _arg_text(node, kind)
     if text is None:
         return None
+    if kind == "expr":
+        # Record idioms and typed-in numbers inside the expression, so an
+        # approximate lookup hidden in IFERROR(...) still counts toward risk.
+        embedded: list[str] = []
+        constants: list[str] = []
+        if _phrase(node, embedded, constants) is not None:
+            if constants:
+                embedded.append("arithmetic_constant")
+            if embedded:
+                return {want["as"]: text, "embedded": ",".join(embedded)}
     return {want["as"]: text}
 
 
@@ -232,17 +250,184 @@ def _match_call(tree: Node, _cell: str, spec: Spec) -> Captured | None:
     return captured
 
 
+_ARITH_WORDS = {"+": "plus", "-": "minus", "*": "multiplied by", "/": "divided by", "&": "followed by"}
+_COMPARE_WORDS = {
+    ">": "is greater than", "<": "is less than", ">=": "is at least",
+    "<=": "is at most", "=": "equals", "<>": "does not equal",
+}
+FUNCTIONS_FILE = Path(__file__).parent / "functions.yaml"
+_POSITIONAL = re.compile(r"\{(\d+)\}")
+
+
+@lru_cache(maxsize=1)
+def load_functions() -> dict[str, Spec]:
+    """functions.yaml, each entry normalised to {phrase, arity, structural, conditions}."""
+    raw = yaml.safe_load(FUNCTIONS_FILE.read_text(encoding="utf-8"))["functions"]
+    out: dict[str, Spec] = {}
+    for name, entry in raw.items():
+        spec = {"phrase": entry} if isinstance(entry, str) else dict(entry)
+        positions = [int(i) for i in _POSITIONAL.findall(spec["phrase"])]
+        spec["arity"] = max(positions) + 1 if positions else None
+        spec["structural"] = frozenset(spec.get("structural", ()))
+        spec["conditions"] = bool(spec.get("conditions", False))
+        out[name] = spec
+    return out
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def _phrase_function(node: Call, embedded: list[str], constants: list[str]) -> str | None:
+    """IF(...) or a function listed in functions.yaml, read aloud."""
+    if node.name == "IF" and len(node.args) in (2, 3):
+        parts = [
+            _phrase(arg, embedded, constants, condition=(i == 0)) for i, arg in enumerate(node.args)
+        ]
+        if any(p is None for p in parts):
+            return None
+        # bracket an IF nested in a branch so the reader can tell the levels apart
+        parts = [
+            f"({p})" if i and isinstance(a, Call) and a.name == "IF" else p
+            for i, (p, a) in enumerate(zip(parts, node.args, strict=True))
+        ]
+        text = f"if {parts[0]}, {parts[1]}"
+        return f"{text}; otherwise {parts[2]}" if len(parts) == 3 else text
+    spec = load_functions().get(node.name)
+    if spec is None or not node.args or spec["arity"] not in (None, len(node.args)):
+        return None
+    args = []
+    for i, arg in enumerate(node.args):
+        # settings (decimals, character counts) must be whole numbers: Excel
+        # silently truncates ROUND(A1,1.5), so "1.5 decimal places" would mislead
+        if i in spec["structural"] and isinstance(arg, Num) and not arg.text.isdigit():
+            return None
+        found: list[str] = [] if i in spec["structural"] else constants  # settings, not business values
+        text = _phrase(arg, embedded, found, condition=spec["conditions"])
+        if text is None:
+            return None
+        # "(A1 multiplied by B1) rounded to 2", not "A1 multiplied by B1 rounded to 2"
+        args.append(f"({text})" if isinstance(arg, BinOp) and not spec["conditions"] else text)
+    if spec["arity"] is None:
+        return str(spec["phrase"]).format(args=_join(args))
+    return str(spec["phrase"]).format(*args)
+
+
+# Numbers that are structure, not business assumptions (x*1, 1-rate, /100).
+_TRIVIAL_NUMBERS = frozenset({"0", "1", "100"})
+
+
+def _phrase(
+    node: Node, embedded: list[str], constants: list[str], *, condition: bool = False
+) -> str | None:
+    """Read a formula tree aloud, exactly; None if any part is not representable.
+
+    Functions are read only through a call_args pattern `phrase`, IF, or an
+    entry in functions.yaml, so nothing is paraphrased that can't be verified.
+    Comparisons are read only where a condition is expected (IF, AND, OR).
+    Text is wrapped in curly quotes so cell names inside it are never relabelled.
+    """
+    if isinstance(node, Num):
+        if node.text.lstrip("-") not in _TRIVIAL_NUMBERS:
+            constants.append(node.text)
+        return node.text
+    if isinstance(node, Ref):
+        return node.address
+    if isinstance(node, Range):
+        return f"{node.start}:{node.end}"  # whole columns stay as written: C:C
+    if isinstance(node, Str):
+        return f"“{node.text}”"
+    if isinstance(node, BinOp):
+        word = _ARITH_WORDS.get(node.op) or (_COMPARE_WORDS.get(node.op) if condition else None)
+        if word is None:
+            return None
+        sides = []
+        for side in (node.left, node.right):
+            text = _phrase(side, embedded, constants)
+            if text is None:
+                return None
+            sides.append(f"({text})" if isinstance(side, BinOp) else text)
+        return f"{sides[0]} {word} {sides[1]}"
+    if isinstance(node, Call):
+        for spec in load_patterns():
+            if "phrase" in spec and spec["shape"] == "call_args":
+                captured = _match_call(node, "", spec)
+                if captured is not None:
+                    embedded.append(spec["id"])
+                    return str(spec["phrase"]).format(**captured)
+        return _phrase_function(node, embedded, constants)
+    return None
+
+
+def _match_arithmetic(tree: Node, _cell: str, spec: Spec) -> Captured | None:
+    """Any + - * / expression of refs, numbers and known functions, read aloud.
+
+    spec["constants"] selects formulas with (true) or without (false) a
+    non-trivial number typed into them, so each gets its own risk flag.
+    """
+    if not (isinstance(tree, BinOp) and tree.op in _ARITH_WORDS):
+        return None
+    embedded: list[str] = []
+    constants: list[str] = []
+    expression = _phrase(tree, embedded, constants)
+    if expression is None or bool(constants) != spec["constants"]:
+        return None
+    return {
+        "expression": expression,
+        "constants": ", ".join(constants),
+        "embedded": ",".join(embedded),
+    }
+
+
+def _match_phrase_call(tree: Node, _cell: str, spec: Spec) -> Captured | None:
+    """A function call (IF, AVERAGE, LEFT...) read aloud as a whole sentence."""
+    if not isinstance(tree, Call):
+        return None
+    embedded: list[str] = []
+    constants: list[str] = []
+    expression = _phrase(tree, embedded, constants)
+    if expression is None or bool(constants) != spec["constants"]:
+        return None
+    return {
+        "expression": expression[0].upper() + expression[1:],
+        "constants": ", ".join(constants),
+        "embedded": ",".join(embedded),
+    }
+
+
+def _match_single_ref(tree: Node, _cell: str, spec: Spec) -> Captured | None:
+    """The formula is just a link to one cell (=Inputs!B2)."""
+    return {spec["captures"][0]: tree.address} if isinstance(tree, Ref) else None
+
+
 SHAPES: dict[str, Callable[[Node, str, Spec], Captured | None]] = {
     "if_ladder": _match_ladder,
     "additive_chain": _match_chain,
     "binary_refs": _match_binary,
     "call_args": _match_call,
+    "arithmetic": _match_arithmetic,
+    "single_ref": _match_single_ref,
+    "phrase_call": _match_phrase_call,
 }
 
 
+def _spoken(formula_text: str) -> str:
+    """Formula text read aloud ("B2/C2" -> "B2 divided by C2") when exact, else as is."""
+    try:
+        return _phrase(parse_mock_formula(formula_text), [], []) or formula_text
+    except ValueError:
+        return formula_text
+
+
 def _render(spec: Spec, captured: Captured) -> str:
-    """Fill the pattern's sentence template; empty optional clauses vanish."""
+    """Fill the pattern's sentence template; empty optional clauses vanish.
+
+    Captures listed under `speak` are read aloud in the sentence only; the
+    evidence keeps the exact formula text.
+    """
     context: dict[str, str] = dict(captured)
+    for key in spec.get("speak", []):
+        context[key] = _spoken(captured[key])
     for key, clause in sorted(spec.get("clauses", {}).items()):
         context[f"{key}_clause"] = clause.format(**captured) if captured[key] else ""
     return spec["template"].format(**context)

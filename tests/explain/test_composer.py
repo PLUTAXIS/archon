@@ -20,7 +20,7 @@ def _rec(node_id: str, formula: str, cell: str = "G2") -> ExplanationRecord:
 
 def _records() -> list[ExplanationRecord]:
     return [
-        _rec("n3", "=MEDIAN(A1:A10)"),
+        _rec("n3", "=MIRR(A1:A10)"),
         _rec("n1", "=E2*F2"),
         _rec("n4", "=NOW()"),
         _rec("n2", "=IFERROR(B2/C2,0)"),
@@ -52,8 +52,9 @@ def test_explanations_hold_matched_only_sorted_by_node_id() -> None:
 
 def test_risk_section_sorted_by_score_desc_then_node_id() -> None:
     doc = compose_report(WB, _records())
-    # n3 unverified=20, n2 error=15, n4 volatile=15, n1 zero (excluded)
-    assert _by_kind(doc)["risk"] == ["n3", "n2", "n4"]
+    # n2 error=15, n4 volatile=15; n1 zero and n3 unverified are excluded
+    # (n3 is listed in the unverified appendix instead)
+    assert _by_kind(doc)["risk"] == ["n2", "n4"]
 
 
 def test_unverified_appendix_holds_unverified_only() -> None:
@@ -117,15 +118,15 @@ def test_unmatched_shapes_carried_and_ranked() -> None:
         WB,
         _records(),
         unmatched_shapes=[
-            ShapeCount("MIN(<ref>,<ref>)", 1),
-            ShapeCount("MEDIAN(<range>)", 3),
-            ShapeCount("MAX(<ref>,<ref>)", 1),
+            ShapeCount("NPV(<ref>,<ref>)", 1),
+            ShapeCount("MIRR(<range>)", 3),
+            ShapeCount("IRR(<ref>,<ref>)", 1),
         ],
     )
     assert [(s.shape, s.count) for s in doc.unmatched_shapes] == [
-        ("MEDIAN(<range>)", 3),
-        ("MAX(<ref>,<ref>)", 1),
-        ("MIN(<ref>,<ref>)", 1),
+        ("MIRR(<range>)", 3),
+        ("IRR(<ref>,<ref>)", 1),
+        ("NPV(<ref>,<ref>)", 1),
     ]
 
 
