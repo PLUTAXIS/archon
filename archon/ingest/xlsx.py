@@ -231,7 +231,10 @@ def _tables(path: Path) -> list:
                                         f"{{{rel_ns}}}Relationship"
                                     ):
                                         target = rel.get("Target", "")
-                                        if table_file.split("/")[-1] in target:
+                                        if (
+                                            rel.get("Type", "").endswith("/table")
+                                            and table_file.split("/")[-1] in target
+                                        ):
                                             sheet_name = sn
                             except PART_ERRORS as exc:
                                 log.warning("skipped unreadable a table's sheet: %s", exc)
