@@ -397,8 +397,8 @@ function App() {
                           <tr key={sheet.name}>
                             <td>{sheet.name}</td>
                             <td><code>{sheet.dimensions}</code></td>
-                            <td>{sheet.max_row.toLocaleString()}</td>
-                            <td>{sheet.max_column.toLocaleString()}</td>
+                            <td>{sheet.max_row != null ? sheet.max_row.toLocaleString() : '—'}</td>
+                            <td>{sheet.max_column != null ? sheet.max_column.toLocaleString() : '—'}</td>
                           </tr>
                         ))}
                       </tbody>
