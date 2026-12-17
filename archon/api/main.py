@@ -1,3 +1,4 @@
+import os
 import tempfile
 from io import BytesIO
 from pathlib import Path
@@ -20,12 +21,19 @@ app = FastAPI(
     version="0.2.0",
 )
 
+# Comma-separated list of allowed origins, e.g.
+# "http://localhost:5173,https://archon.yourname.repl.co"
+_cors_origins_env = os.environ.get("ARCHON_CORS_ORIGINS", "")
+_default_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+allow_origins = (
+    [origin.strip() for origin in _cors_origins_env.split(",") if origin.strip()]
+    if _cors_origins_env
+    else _default_origins
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=allow_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"],
