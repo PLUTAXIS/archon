@@ -1,10 +1,7 @@
 import { useRef, useState } from 'react'
 import './App.css'
 
-const API_BASE = (
-  import.meta.env.VITE_API_BASE_URL ||
-  'https://archon-api-rd8c.onrender.com'
-).replace(/\/+$/, '')
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 
