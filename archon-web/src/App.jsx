@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import './App.css'
+import { printAuditReport } from './utils/printAuditReport';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
 
@@ -482,6 +483,31 @@ function App() {
                   </div>
                 </div>
 
+                <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '12px 0 16px' }}>
+                  <button
+                    type="button"
+                    onClick={() => printAuditReport(result)}
+                    title="Opens print dialog — choose 'Save as PDF' to download the black-and-lime report"
+                    style={{
+                      background: '#D8FF2A',
+                      color: '#060708',
+                      border: '1px solid #D8FF2A',
+                      borderRadius: '999px',
+                      padding: '10px 18px',
+                      fontWeight: 700,
+                      fontSize: '13px',
+                      letterSpacing: '0.04em',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      boxShadow: '0 0 18px rgba(216, 255, 42, 0.28)',
+                    }}
+                  >
+                    <span>&#x2399;</span>
+                    <span>Download PDF Report</span>
+                  </button>
+                </div>
                 {result.risk_scorecard && <RiskScorecard scorecard={result.risk_scorecard} />}
                 {result.vba_module_count > 0 && (
                   <VbaModulesSection count={result.vba_module_count} modules={result.vba_modules} />
