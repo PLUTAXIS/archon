@@ -37,6 +37,106 @@ function Icon({ name, size = 20 }) {
   return <svg {...common}><circle cx="12" cy="12" r="9" /></svg>
 }
 
+function bandClassName(band) {
+  const key = String(band || 'low').toLowerCase()
+  if (key === 'extreme') return 'risk-band risk-band-extreme'
+  if (key === 'high') return 'risk-band risk-band-high'
+  if (key === 'moderate') return 'risk-band risk-band-moderate'
+  return 'risk-band risk-band-low'
+}
+
+function RiskScorecard({ scorecard }) {
+  if (!scorecard || typeof scorecard.score !== 'number') return null
+  const axes = Array.isArray(scorecard.axes) ? scorecard.axes : []
+
+  return (
+    <div className="result-block risk-scorecard">
+      <div className="block-heading">
+        <h4>Risk Scorecard</h4>
+        <span className={bandClassName(scorecard.band)}>
+          {scorecard.band ?? 'Low'} · {scorecard.score}/100
+        </span>
+      </div>
+
+      <div className="scorecard-hero">
+        <div className="scorecard-score">
+          <strong>{scorecard.score}</strong>
+          <span>/ 100 overall risk</span>
+        </div>
+        <span className={bandClassName(scorecard.band)}>{scorecard.band ?? 'Low'} risk</span>
+      </div>
+
+      {axes.length > 0 && (
+        <div className="scorecard-axes">
+          {axes.map((axis) => {
+            const contributions = Array.isArray(axis.contributions) ? axis.contributions : []
+            return (
+              <div className="scorecard-axis" key={axis.id}>
+                <div className="scorecard-axis-head">
+                  <div>
+                    <strong>{axis.title || axis.id}</strong>
+                    <span className="axis-meta">Weight {axis.weight}%</span>
+                  </div>
+                  <span className="axis-score">
+                    {axis.score}/100{axis.capped ? ' (capped)' : ''}
+                  </span>
+                </div>
+                {contributions.length > 0 ? (
+                  <ul className="contribution-list">
+                    {contributions.map((c) => (
+                      <li key={c.signal}>
+                        <span>{c.label}</span>
+                        <code>
+                          {c.count} × (+{c.points} pts)
+                        </code>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="empty-state">No risk signals detected on this axis.</p>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function VbaModulesSection({ count, modules }) {
+  if (!count || count <= 0) return null
+  const list = Array.isArray(modules) ? modules : []
+
+  return (
+    <div className="result-block">
+      <div className="block-heading">
+        <h4>VBA macros detected</h4>
+        <span>{count} {count === 1 ? 'module' : 'modules'}</span>
+      </div>
+      {list.length > 0 ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Module</th><th>Type</th></tr>
+            </thead>
+            <tbody>
+              {list.map((mod, idx) => (
+                <tr key={`${mod.name || 'module'}-${idx}`}>
+                  <td><code>{mod.name}</code></td>
+                  <td>{mod.type}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="empty-state">{count} VBA module(s) detected.</p>
+      )}
+    </div>
+  )
+}
+
 function AuditReport({ analysis }) {
   const { summary, bugs, cycles, report } = analysis
   const section = (kind) => report.sections.find((s) => s.kind === kind)?.entries ?? []
@@ -154,10 +254,10 @@ function App() {
     setResult(null)
     setError('')
 
-    if (!nextFile.name.toLowerCase().endsWith('.xlsx')) {
+    if (!/\.(xlsx|xlsm)$/i.test(nextFile.name)) {
       setFile(null)
       setStatus('error')
-      setError('Please select an Excel workbook with the .xlsx extension.')
+      setError('Please select an Excel workbook with a .xlsx or .xlsm extension.')
       return
     }
 
@@ -314,7 +414,7 @@ function App() {
                 ref={inputRef}
                 className="file-input"
                 type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12"
                 onChange={(event) => chooseFile(event.target.files?.[0])}
                 aria-label="Choose an Excel workbook"
               />
@@ -325,7 +425,7 @@ function App() {
               <button className="browse-button" type="button" onClick={() => inputRef.current?.click()}>
                 {file ? 'Choose another file' : 'Browse files'}
               </button>
-              <div className="file-hint">SUPPORTED FORMAT: .XLSX <span>•</span> MAXIMUM SIZE: 20 MB</div>
+              <div className="file-hint">SUPPORTED FORMATS: .XLSX, .XLSM <span>•</span> MAXIMUM SIZE: 20 MB</div>
             </div>
 
             {file && status !== 'success' && (
@@ -385,6 +485,10 @@ function App() {
                   </div>
                 </div>
 
+                {result.risk_scorecard && <RiskScorecard scorecard={result.risk_scorecard} />}
+                {result.vba_module_count > 0 && (
+                  <VbaModulesSection count={result.vba_module_count} modules={result.vba_modules} />
+                )}
                 {result.analysis && <AuditReport analysis={result.analysis} />}
 
                 <div className="result-block">
