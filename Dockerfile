@@ -1,4 +1,12 @@
-﻿FROM python:3.12-slim
+FROM node:22-slim AS web-builder
+
+WORKDIR /web
+COPY archon-web/package.json archon-web/package-lock.json ./
+RUN npm ci
+COPY archon-web ./
+RUN npm run build
+
+FROM python:3.12-slim
 
 WORKDIR /app
 
@@ -9,6 +17,7 @@ COPY archon ./archon
 RUN uv sync --locked --python 3.12
 ENV PATH="/app/.venv/bin:$PATH"
 
+COPY --from=web-builder /web/dist ./archon-web/dist
 COPY samples ./samples
 COPY tests ./tests
 
