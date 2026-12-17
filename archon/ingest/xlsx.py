@@ -1,5 +1,7 @@
 import hashlib
 import logging
+from typing import Any
+import io
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
@@ -254,6 +256,84 @@ def _tables(path: Path) -> list:
     return tables
 
 
+
+_SPREADSHEETML_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+_MINIMAL_STYLESHEET_XML = (
+    b'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    b'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>'
+)
+
+
+def _strip_extlst(root: ET.Element) -> None:
+    """Remove all <extLst> extension blocks that break openpyxl 3.1.x style parsing."""
+    for parent in root.iter():
+        to_remove = [
+            child
+            for child in list(parent)
+            if child.tag == "extLst" or child.tag.endswith("}extLst")
+        ]
+        for child in to_remove:
+            parent.remove(child)
+
+
+def _rewrite_styles_in_zip(raw_bytes: bytes, *, strip_extlst_only: bool) -> io.BytesIO:
+    """Return an in-memory workbook zip with xl/styles.xml sanitized."""
+    buf = io.BytesIO()
+    found_styles = False
+    with (
+        zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zin,
+        zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zout,
+    ):
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename.lower() == "xl/styles.xml":
+                found_styles = True
+                if strip_extlst_only:
+                    root = ET.fromstring(data)
+                    _strip_extlst(root)
+                    ET.register_namespace("", _SPREADSHEETML_NS)
+                    data = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+                else:
+                    data = _MINIMAL_STYLESHEET_XML
+            zout.writestr(info.filename, data)
+    if not found_styles:
+        raise KeyError("xl/styles.xml not found in workbook archive")
+    buf.seek(0)
+    return buf
+
+
+def _load_workbook_resilient(path: Path, **kwargs: Any) -> Any:
+    """Load an Excel workbook via BytesIO, sanitizing xl/styles.xml on openpyxl style bugs.
+
+    Using BytesIO prevents openpyxl from leaking open OS file descriptors on Windows
+    when load_workbook raises partway through stylesheet parsing.
+    """
+    raw_bytes = path.read_bytes()
+    try:
+        return openpyxl.load_workbook(io.BytesIO(raw_bytes), **kwargs)
+    except (TypeError, ValueError, KeyError) as orig_exc:
+        log = logging.getLogger(__name__)
+        log.warning(
+            "openpyxl.load_workbook failed for %s (%s); retrying with extLst stripped from xl/styles.xml",
+            path.name,
+            orig_exc,
+        )
+        try:
+            sanitized = _rewrite_styles_in_zip(raw_bytes, strip_extlst_only=True)
+            return openpyxl.load_workbook(sanitized, **kwargs)
+        except (TypeError, ValueError, KeyError, ET.ParseError) as strip_exc:
+            log.warning(
+                "Retrying %s with minimal xl/styles.xml after stripped load failed (%s)",
+                path.name,
+                strip_exc,
+            )
+            try:
+                minimal = _rewrite_styles_in_zip(raw_bytes, strip_extlst_only=False)
+                return openpyxl.load_workbook(minimal, **kwargs)
+            except Exception:
+                raise orig_exc from None
+
+
 def extract(path: Path) -> RawExtract:
     """Extract a RawExtract from an xlsx/xlsm file at path."""
     path = Path(path)
@@ -267,13 +347,13 @@ def extract(path: Path) -> RawExtract:
     )
 
     # First pass — formulas (data_only=False)
-    wb_formulas = openpyxl.load_workbook(
+    wb_formulas = _load_workbook_resilient(
         path, read_only=True, data_only=False
     )
 
     # Second pass — cached values (data_only=True)
     try:
-        wb_cached = openpyxl.load_workbook(
+        wb_cached = _load_workbook_resilient(
             path, read_only=True, data_only=True
         )
     except Exception:
