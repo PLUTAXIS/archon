@@ -7,6 +7,7 @@ from zipfile import BadZipFile
 
 import blake3
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.staticfiles import StaticFiles
 from openpyxl.utils.cell import range_boundaries
 from openpyxl.utils.exceptions import InvalidFileException
 from starlette.middleware.cors import CORSMiddleware
@@ -42,15 +43,6 @@ app.add_middleware(
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_SCANNED_CELLS = 250_000
 MAX_FORMULA_SAMPLES = 500
-
-
-@app.get("/")
-def root():
-    return {
-        "status": "ok",
-        "service": "archon-api",
-        "version": "0.2.0",
-    }
 
 
 @app.get("/health")
@@ -211,3 +203,16 @@ async def audit_workbook(file: UploadFile = File(...)):
             "Workbooks exceeding the scan limit are analysed on a partial extraction.",
         ],
     }
+
+
+_STATIC_DIR = Path(__file__).resolve().parents[2] / "archon-web" / "dist"
+if _STATIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(_STATIC_DIR), html=True), name="static")
+else:
+    @app.get("/")
+    def root():
+        return {
+            "status": "ok",
+            "service": "archon-api",
+            "version": "0.2.0",
+        }
